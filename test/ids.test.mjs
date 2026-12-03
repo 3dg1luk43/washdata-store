@@ -16,6 +16,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { normalizeToken, deviceId, profileId } from '../lib/ids.js';
 
 test('normalizeToken lowercases, trims, collapses whitespace and punctuation', () => {
@@ -48,4 +49,16 @@ test('normalizeToken keeps non-Latin letters (no empty-token collision)', () => 
 test('profileId nests under deviceId', () => {
   const d = deviceId('washer', 'Bosch', 'WAT28660');
   assert.equal(profileId(d, 'Cotton 40'), `${d}__cotton-40`);
+});
+
+// The integration derives the same ids in Python (store_client.normalize_token); until its
+// 0.6.3 it turned accents into '-' and dropped non-Latin letters, so one program got two
+// store ids. Both repos carry this same fixture and must reproduce it.
+test('ids match the vectors shared with the Home Assistant integration', () => {
+  const v = JSON.parse(readFileSync(new URL('./fixtures/store_id_vectors.json', import.meta.url), 'utf8'));
+  for (const [name, token] of Object.entries(v.tokens)) assert.equal(normalizeToken(name), token, name);
+  for (const r of v.ids) {
+    assert.equal(deviceId(r.applianceType, r.brand, r.model), r.device_id);
+    assert.equal(profileId(r.device_id, r.program), r.profile_id);
+  }
 });
