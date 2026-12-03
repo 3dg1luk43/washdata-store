@@ -32,7 +32,7 @@ Firebase Firestore, with no ads, no tracking, and no paid tier.
 
 ### Fixed
 
-- **Add Appliance's brand autocomplete stopped at the 60th brand** ([#7](https://github.com/3dg1luk43/washdata-store/issues/7)): Siemens, Whirlpool and most brands from "I" on never appeared. It now lists every brand. Thanks to @xathon.
+- **Add Appliance's brand autocomplete stopped at the 60th brand** ([#7](https://github.com/3dg1luk43/washdata-store/issues/7)): Siemens, Whirlpool and most brands from "I" on never appeared. It now lists every brand. The suggestions are drawn by the page instead of the browser's `<datalist>`, which Firefox for Android never shows, so they work there too. Thanks to @xathon.
 - **The landing page showed only the first 60 brands**: Miele, Siemens, Samsung, Whirlpool and later brands were reachable only through search.
 - **A brand's dishwashers were missing from its model list**: Siemens showed 2 of its 31 dishwashers, Bosch 0 of 37. Opening a brand fetched 60 devices and filtered by type in the browser, and dishwashers sorted last. The type filter is now part of the query and the brand view has a working **Load more**.
 - **"Pending - 2/3 models" on a brand with four approved models**: brands that already qualify are now approved.

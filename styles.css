@@ -1615,6 +1615,34 @@ input[type="url"] {
   transition: border-color var(--transition), box-shadow var(--transition);
 }
 input[type="url"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+/* Page-drawn input suggestions (lib/suggest.js); replaces <datalist>, which Firefox for
+   Android never shows. */
+.suggest-wrap { position: relative; }
+.suggest-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.suggest-list[hidden] { display: none; }
+.suggest-list li {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--text);
+  cursor: pointer;
+}
+.suggest-list li:hover,
+.suggest-list li[aria-selected="true"] { background: var(--accent-dim); }
 .contribute-card[hidden] { display: none; }
 .contribute-card {
   max-width: 560px;

@@ -25,6 +25,7 @@ import {
   createDevice, createBrand, createProfile, listAllBrands, applianceLabel, confirmThresholdValue,
   getSiteConfig,
 } from './washstore.js';
+import { attachSuggest } from './lib/suggest.js';
 
 init(firebaseConfig);
 
@@ -116,14 +117,18 @@ onAuth(async (user) => {
 });
 
 // ---------------------------------------------------------------- brand autocomplete
+// Drawn by the page (lib/suggest.js), not a <datalist>: Firefox for Android shows no
+// datalist suggestions at all (issue #7).
 let _brandsLoaded = false;
+let _brandNames = [];
+const _brandSuggest = attachSuggest($('dev-brand'), () => _brandNames);
 async function loadBrandOptions() {
   try {
     // EVERY brand (paged), sharing the landing page's cached A-Z listing. This used to be one
     // 60-brand page, which dropped every brand after the 60th alphabetically (issue #7).
     const items = await listAllBrands({ includePending: true });
-    const dl = $('brand-list');
-    dl.innerHTML = items.map((b) => `<option value="${esc(b.brand)}"></option>`).join('');
+    _brandNames = items.map((b) => b.brand).filter(Boolean);
+    _brandSuggest.refresh();
   } catch (_) { /* autocomplete is best-effort */ }
 }
 
