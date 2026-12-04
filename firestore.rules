@@ -15,7 +15,7 @@ service cloud.firestore {
     function strLen(v, max) { return v is string && v.size() >= 1 && v.size() <= max; }
     // Optional public attribution / manual URL validators (both may be null).
     function optName(v) { return v == null || (v is string && v.size() <= 100); }
-    function optUrl(v) { return v == null || (v is string && v.size() <= 500 && v.matches('https?://.*')); }
+    function optUrl(v) { return v == null || (v is string && v.size() <= 500 && v.matches('https?://[!-~]*')); }
     // Admin-tunable auto-approve threshold (config/site.confirmThreshold), default 5.
     // config/site is always seeded; fall back to 5 if the doc is ever missing.
     function confirmThreshold() {
@@ -69,6 +69,11 @@ service cloud.firestore {
     // A counter the creator may only omit or initialise to zero.
     function zeroOrAbsent(m, k) { return m.get(k, 0) == 0; }
     function optText(v, max) { return v == null || (v is string && v.size() <= max); }
+    // English only (lib/english.js, the integration's store_client.english_name): a NEW name
+    // or text is printable ASCII plus the degree sign; a name has a letter or digit and no outer spaces.
+    // Only creates are checked, so recordings can still be added to an older entry.
+    function engName(v, max) { return strLen(v, max) && v == v.trim() && v.matches('[ -~\\x{B0}]*[A-Za-z0-9][ -~\\x{B0}]*'); }
+    function optEngText(v, max) { return v == null || (v is string && v.size() <= max && v.matches('[ -~\\x{B0}\\t\\n\\r]*')); }
     // One normalised id token, exactly what lib/ids.js normalizeToken (and the integration's
     // store_client.normalize_token) can emit: letters/digits of any script and '-'. It holds
     // no '/' (so an id can never step outside its document when interpolated into a path) and
@@ -197,7 +202,7 @@ service cloud.firestore {
              'createdByName', 'createdAt', 'deviceCount', 'cycleCount', 'approvedDeviceCount'])
         && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.status == 'pending'
-        && strLen(request.resource.data.brand, 40)
+        && engName(request.resource.data.brand, 40)
         && request.resource.data.brand_lc == request.resource.data.brand.lower()
         // The doc id IS the lowercased brand, so the catalog cannot hold an alias under a
         // foreign id.
@@ -290,7 +295,7 @@ service cloud.firestore {
         && applianceTypeOk(request.resource.data.applianceType)
         // The doc id is normalizeToken(type)__brand__model; at least the type must agree.
         && isDeviceId(deviceId) && idOfType(deviceId, request.resource.data.applianceType)
-        && strLen(request.resource.data.brand, 40) && strLen(request.resource.data.model, 60)
+        && engName(request.resource.data.brand, 40) && engName(request.resource.data.model, 60)
         && request.resource.data.brand_lc == request.resource.data.brand.lower()
         && request.resource.data.model_lc == request.resource.data.model.lower()
         && request.resource.data.favoriteCount == 0
@@ -429,9 +434,9 @@ service cloud.firestore {
         && (!('applianceType' in request.resource.data)
             || (request.resource.data.applianceType in ['washer', 'dryer', 'dishwasher', 'washer_dryer', 'washer-dryer']
                 && idOfType(request.resource.data.deviceId, request.resource.data.applianceType)))
-        && strLen(request.resource.data.program, 60)
+        && engName(request.resource.data.program, 60)
         && request.resource.data.program_lc == request.resource.data.program.lower()
-        && optText(request.resource.data.get('description', null), 2000)
+        && optEngText(request.resource.data.get('description', null), 2000)
         && zeroOrAbsent(request.resource.data, 'cycleCount')
         && (!('phases' in request.resource.data) || phasesOk(request.resource.data.phases))
         && optText(request.resource.data.get('phaseSourceCycleId', null), 128)
@@ -595,7 +600,7 @@ service cloud.firestore {
         allow read: if true;
         allow create: if canContribute()
           && request.resource.data.authorUid == request.auth.uid
-          && strLen(request.resource.data.text, 1000)
+          && strLen(request.resource.data.text, 1000) && optEngText(request.resource.data.text, 1000)
           && (request.resource.data.authorName == null
               || (request.resource.data.authorName is string && request.resource.data.authorName.size() <= 100))
           && request.resource.data.createdAt == request.time

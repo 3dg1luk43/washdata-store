@@ -930,11 +930,11 @@ test('web ensureProfile: profile create + device profileCount +1 in one batch', 
   const db = gh('w1').firestore();
   const b = writeBatch(db);
   // applianceType comes from deviceId.split('__')[0] on the website.
-  b.set(doc(db, 'profiles/washer-dryer__webbrand3__wd__bawełna-40'), {
-    deviceId: 'washer-dryer__webbrand3__wd', applianceType: 'washer-dryer', program: 'Bawełna 40',
-    program_lc: 'bawełna 40', description: '', status: 'pending', createdByUid: 'w1', createdAt: serverTimestamp(),
+  b.set(doc(db, 'profiles/washer-dryer__webbrand3__wd__cotton-40'), {
+    deviceId: 'washer-dryer__webbrand3__wd', applianceType: 'washer-dryer', program: 'Cotton 40',
+    program_lc: 'cotton 40', description: '', status: 'pending', createdByUid: 'w1', createdAt: serverTimestamp(),
   });
-  b.update(doc(db, 'devices/washer-dryer__webbrand3__wd'), { profileCount: increment(1), lastProfileId: 'washer-dryer__webbrand3__wd__bawełna-40' });
+  b.update(doc(db, 'devices/washer-dryer__webbrand3__wd'), { profileCount: increment(1), lastProfileId: 'washer-dryer__webbrand3__wd__cotton-40' });
   await assertSucceeds(b.commit());
 });
 
@@ -1265,4 +1265,50 @@ test('integration confirm_device / promote / rate_device / bump_downloads / bump
   ]);
   assert.equal(an.status, 200, an.body.slice(0, 300));
   await seedDoc('config/site', { confirmThreshold: 5 });
+});
+
+test('English only: a new name or text outside printable ASCII is refused; older entries still take recordings (item 751)', async () => {
+  const c = (...cp) => String.fromCodePoint(...cp);
+  const deny = (r, what) => assert.ok(r.status === 403 || r.body.includes('PERMISSION_DENIED'), `${what}: HTTP ${r.status} ${r.body.slice(0, 200)}`);
+  // Printable ASCII with punctuation and the degree sign passes; the description may be empty.
+  const ok = haShare('en1', { brand: 'EnBrand', model: 'EN-1 | Pro', program: `Cotton 40${c(0xB0)}C @1200` });
+  for (const [path, fields] of [[`brands/${ok.bId}`, ok.brand], [`devices/${ok.dId}`, ok.device], [`profiles/${ok.pId}`, ok.profile]]) {
+    const r = await restCreate(path, fields, 'en1');
+    assert.equal(r.status, 200, `${path}: HTTP ${r.status} ${r.body.slice(0, 200)}`);
+  }
+  for (const brand of [`G${c(0xF6)}renje`, c(0x411, 0x43E, 0x448), `Bosch${c(0x2122)}`, ' Bosch']) {
+    const s = haShare('en1', { brand });
+    deny(await restCreate(`brands/${s.bId}`, s.brand, 'en1'), brand);
+  }
+  for (const model of [`Reng${c(0xF6)}ra`, `TurboWash${c(0x2122)}360`, `30${c(0xBA)}`]) {
+    const s = haShare('en1', { brand: 'EnBrand', model });
+    deny(await restCreate(`devices/${s.dId}`, s.device, 'en1'), model);
+  }
+  for (const program of [`Feinw${c(0xE4)}sche`, `Sensor wash ${c(0x1F378)}`, c(0x7DBF) + ' 40', 'Eco ', '---']) {
+    const s = haShare('en1', { brand: 'EnBrand', model: 'EN-1 | Pro', program });
+    deny(await restCreate(`profiles/${s.pId}`, s.profile, 'en1'), program);
+  }
+  const d = haShare('en1', { brand: 'EnBrand', model: 'EN-1 | Pro', program: 'Eco 50' });
+  deny(await restCreate(`profiles/${d.pId}`, { ...d.profile, description: `Great ${c(0x1F44D)}` }, 'en1'), 'description');
+  assert.equal((await restCreate(`profiles/${d.pId}`, { ...d.profile, description: 'Rinse twice.\nThen spin.' }, 'en1')).status, 200);
+  const u = haShare('en1', { brand: 'EnBrand', model: 'EN-2' });
+  deny(await restCreate(`devices/${u.dId}`, { ...u.device, manualUrl: `https://example.com/${c(0xF6)}` }, 'en1'), 'manual URL');
+  assert.equal((await restCreate(`devices/${u.dId}`, { ...u.device, manualUrl: 'https://example.com/%C3%B6' }, 'en1')).status, 200);
+
+  // An entry created before the rule keeps taking recordings. Re-creating it is refused by
+  // the rule (403), not reported as "already exists": the rules run before the precondition,
+  // so the integration skips the create of an existing entry instead.
+  const old = haShare('en2', { brand: 'EnBrand', model: 'EN-1 | Pro', program: `Feinw${c(0xE4)}sche` });
+  await seedDoc(`profiles/${old.pId}`, { ...old.profile, createdAt: new Date() });
+  const again = await restCreate(`profiles/${old.pId}`, old.profile, 'en2');
+  assert.equal(again.status, 403, `existing profile: HTTP ${again.status} ${again.body.slice(0, 200)}`);
+  const cyc = await restCreate(`cycles/${old.cycId}`, old.cycle, 'en2');
+  assert.equal(cyc.status, 200, `cycle on the existing profile: HTTP ${cyc.status} ${cyc.body.slice(0, 200)}`);
+
+  // Comments: English text only.
+  await seedDoc('cycles/en-c', { ...validCycle('owner'), status: 'approved', createdAt: new Date() });
+  const cm = (text) => setDoc(doc(gh('en3').firestore(), `cycles/en-c/comments/${text.length}`),
+    { authorUid: 'en3', authorName: null, text, createdAt: serverTimestamp() });
+  await assertSucceeds(cm('Works on my Bosch too, 40 min.'));
+  await assertFails(cm(`${c(0x41E, 0x442, 0x43B, 0x438, 0x447, 0x43D, 0x43E)} ${c(0x1F44D)}`));
 });

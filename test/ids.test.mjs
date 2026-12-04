@@ -46,6 +46,12 @@ test('normalizeToken keeps non-Latin letters (no empty-token collision)', () => 
   assert.notEqual(normalizeToken('東芝'), '');
 });
 
+test('normalizeToken lowercases symbols that expand to capitals', () => {
+  // "℃" expands to "°C" and "™" to "TM" only after the first lowercase.
+  assert.equal(normalizeToken('40℃'), normalizeToken('40°C'));
+  assert.equal(normalizeToken('TurboWash™360'), 'turbowashtm360');
+});
+
 test('profileId nests under deviceId', () => {
   const d = deviceId('washer', 'Bosch', 'WAT28660');
   assert.equal(profileId(d, 'Cotton 40'), `${d}__cotton-40`);

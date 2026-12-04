@@ -26,6 +26,7 @@ import {
   getSiteConfig,
 } from './washstore.js';
 import { attachSuggest } from './lib/suggest.js';
+import { cleanName } from './lib/english.js';
 
 init(firebaseConfig);
 
@@ -159,8 +160,9 @@ $('device-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   if (!_user) { toast('Sign in to contribute', 'error'); return; }
   const applianceType = $('dev-type').value;
-  const brand = $('dev-brand').value.trim();
-  const model = $('dev-model').value.trim();
+  // Cleaned as the store keeps them, so Home Assistant receives the same names.
+  const brand = cleanName($('dev-brand').value);
+  const model = cleanName($('dev-model').value);
   const manualUrl = $('dev-manual').value.trim();
   const showName = $('dev-consent').checked;
   const btn = $('dev-submit'); btn.disabled = true;
@@ -181,7 +183,7 @@ $('device-form').addEventListener('submit', async (ev) => {
 $('brand-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   if (!_user) { toast('Sign in to contribute', 'error'); return; }
-  const brand = $('brand-name').value.trim();
+  const brand = cleanName($('brand-name').value);
   const showName = $('brand-consent').checked;
   const btn = $('brand-submit'); btn.disabled = true;
   try {
@@ -198,8 +200,8 @@ $('brand-form').addEventListener('submit', async (ev) => {
 $('profile-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   if (!_user) { toast('Sign in to contribute', 'error'); return; }
-  const program = $('prof-name').value.trim();
-  const description = $('prof-desc').value.trim();
+  const program = cleanName($('prof-name').value);
+  const description = cleanName($('prof-desc').value);
   const btn = $('prof-submit'); btn.disabled = true;
   try {
     await createProfile({ deviceId: PREFILL.device, program, description });

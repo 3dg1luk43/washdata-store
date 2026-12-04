@@ -45,6 +45,7 @@ import {
   connectFirestoreEmulator,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 import { deviceId as mkDeviceId, profileId as mkProfileId, lc } from './lib/ids.js';
+import { cleanName, englishName, englishText, notEnglishMessage } from './lib/english.js';
 import {
   assertDeviceMergeOk, assertProfileMergeOk, assertCycleMoveOk, assertBrandMergeOk,
   assertTargetNotRemoved,
@@ -300,13 +301,33 @@ export function invalidateCatalogCache() {
 // Devices / profiles
 // ------------------------------------------------------------------
 
+// A new brand, appliance or program needs an English name (item 751; the rules check the
+// same). An entry that already exists is used whatever its name, so recordings can still be
+// added to it. Names are cleaned first (curly quotes, dashes, odd spaces), which never
+// changes the id they are filed under.
+const _needName = (v, what, max) => { if (!englishName(v, max)) throw new Error(notEnglishMessage(what, max)); };
+
+// A manual link as the store keeps it: http(s), printable ASCII (non-ASCII percent-encoded).
+function _manualUrl(u) {
+  const t = String(u || '').trim();
+  if (!t) return null;
+  let href;
+  try { href = new URL(t).href; } catch (_) { href = ''; }
+  if (!/^https?:\/\/[!-~]*$/.test(href) || href.length > 500) {
+    throw new Error('Manual URL must start with http(s):// and be under 500 characters');
+  }
+  return href;
+}
+
 export async function ensureBrand({ brand, createdByName = null }) {
+  brand = cleanName(brand);
   const id = brand.toLowerCase();
   const ref = doc(_db, 'brands', id);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     const user = _auth.currentUser;
     if (!user) throw new Error('Not signed in');
+    _needName(brand, 'Brand', 40);
     await setDoc(ref, {
       brand,
       brand_lc: id,
@@ -324,12 +345,16 @@ export async function ensureBrand({ brand, createdByName = null }) {
 }
 
 export async function ensureDevice({ applianceType, brand, model, manualUrl = null, createdByName = null }) {
+  brand = cleanName(brand);
+  model = cleanName(model);
   const id = mkDeviceId(applianceType, brand, model);
   const ref = doc(_db, 'devices', id);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     const user = _auth.currentUser;
     if (!user) throw new Error('Not signed in');
+    _needName(brand, 'Brand', 40);
+    _needName(model, 'Model', 60);
     const data = {
       applianceType,
       brand,
@@ -339,7 +364,7 @@ export async function ensureDevice({ applianceType, brand, model, manualUrl = nu
       status: 'pending',
       createdByUid: user.uid,
       createdByName: createdByName || null,
-      manualUrl: manualUrl || null,
+      manualUrl: _manualUrl(manualUrl),
       createdAt: serverTimestamp(),
       favoriteCount: 0,
       confirmCount: 0,
@@ -388,9 +413,9 @@ export async function brandConfirmThresholdValue() {
 export async function createBrand({ brand, showName = false }) {
   const user = _auth.currentUser;
   if (!user) throw new Error('Not signed in');
-  if (typeof brand !== 'string' || brand.length < 1 || brand.length > 40) throw new Error('Brand must be 1-40 characters');
+  if (typeof brand !== 'string' || !cleanName(brand)) throw new Error('Enter a brand');
   _rateGuard();
-  return ensureBrand({ brand: brand.trim(), createdByName: showName ? (user.displayName || null) : null });
+  return ensureBrand({ brand, createdByName: showName ? (user.displayName || null) : null });
 }
 
 // Create a pending device (appliance) entry. Lazily ensures the brand exists.
@@ -398,16 +423,13 @@ export async function createDevice({ applianceType, brand, model, manualUrl = nu
   const user = _auth.currentUser;
   if (!user) throw new Error('Not signed in');
   if (!APPLIANCE_TYPES.includes(applianceType)) throw new Error('Invalid appliance type');
-  if (typeof brand !== 'string' || brand.length < 1 || brand.length > 40) throw new Error('Brand must be 1-40 characters');
-  if (typeof model !== 'string' || model.length < 1 || model.length > 60) throw new Error('Model must be 1-60 characters');
-  const url = (manualUrl || '').trim();
-  if (url && (url.length > 500 || !/^https?:\/\//i.test(url))) throw new Error('Manual URL must start with http(s):// and be under 500 characters');
+  if (typeof brand !== 'string' || !cleanName(brand)) throw new Error('Enter a brand');
+  if (typeof model !== 'string' || !cleanName(model)) throw new Error('Enter a model');
+  const url = _manualUrl(manualUrl);
   _rateGuard();
   const name = showName ? (user.displayName || null) : null;
-  await ensureBrand({ brand: brand.trim(), createdByName: name });
-  const devId = await ensureDevice({
-    applianceType, brand: brand.trim(), model: model.trim(), manualUrl: url || null, createdByName: name,
-  });
+  await ensureBrand({ brand, createdByName: name });
+  const devId = await ensureDevice({ applianceType, brand, model, manualUrl: url, createdByName: name });
   return devId;
 }
 
@@ -550,12 +572,16 @@ export async function getDeviceQuality(deviceId) {
 }
 
 export async function ensureProfile({ deviceId, program, description = '' }) {
+  program = cleanName(program);
   const id = mkProfileId(deviceId, program);
   const ref = doc(_db, 'profiles', id);
   const snap = await getDoc(ref);
   if (!snap.exists()) {
     const user = _auth.currentUser;
     if (!user) throw new Error('Not signed in');
+    _needName(program, 'Program', 60);
+    description = englishText(description, 2000);
+    if (description == null) throw new Error(notEnglishMessage('Description', 2000));
     await _createWithCounters(ref, {
       deviceId,
       applianceType: deviceId.split('__')[0],
@@ -1100,14 +1126,10 @@ export async function createProfile({ deviceId, program, description = '' }) {
   const user = _auth.currentUser;
   if (!user) throw new Error('Not signed in');
   if (!deviceId) throw new Error('Missing device');
-  if (typeof program !== 'string' || program.trim().length < 1 || program.length > 60) {
-    throw new Error('Profile name must be 1-60 characters');
-  }
-  if (typeof description !== 'string' || description.length > 2000) {
-    throw new Error('Description must be at most 2000 characters');
-  }
+  if (typeof program !== 'string' || !cleanName(program)) throw new Error('Enter a program name');
+  if (typeof description !== 'string') throw new Error('Invalid description');
   _rateGuard();
-  return ensureProfile({ deviceId, program: program.trim(), description });
+  return ensureProfile({ deviceId, program, description });
 }
 
 export async function favoriteDevice(id, on) {
@@ -1194,14 +1216,13 @@ export async function uploadReferenceCycle(meta, tracePoints, stats, qc = 3) {
   if (!user) throw new Error('Not signed in');
   _rateGuard();
 
-  const { applianceType, brand, model, program, sampleIntervalSec, description = '' } = meta;
+  const { applianceType, sampleIntervalSec, description = '' } = meta;
+  // Cleaned once, so the cycle's brand_lc / program_lc match the entries ensure* file it under.
+  const [brand, model, program] = [meta.brand, meta.model, meta.program].map((v) => (typeof v === 'string' ? cleanName(v) : ''));
   if (!applianceType || !brand || !model || !program || !sampleIntervalSec) {
     throw new Error('Missing required fields');
   }
   if (!APPLIANCE_TYPES.includes(applianceType)) throw new Error('Invalid applianceType');
-  if (typeof brand !== 'string' || brand.length < 1 || brand.length > 40) throw new Error('brand must be 1-40 chars');
-  if (typeof model !== 'string' || model.length < 1 || model.length > 60) throw new Error('model must be 1-60 chars');
-  if (typeof program !== 'string' || program.length < 1 || program.length > 60) throw new Error('program must be 1-60 chars');
   if (typeof sampleIntervalSec !== 'number' || sampleIntervalSec <= 0 || sampleIntervalSec > 3600) {
     throw new Error('sampleIntervalSec must be a number in (0, 3600]');
   }
@@ -1506,6 +1527,9 @@ export async function adminGetAnalytics({ days = 30 } = {}) {
 export async function addComment(cycleId, text, parentId = null) {
   const user = _auth.currentUser;
   if (!user) throw new Error('Not signed in');
+  text = englishText(text, 1000);
+  if (text == null) throw new Error(notEnglishMessage('A comment', 1000));
+  if (!text) throw new Error('Write a comment first');
   _rateGuard();
 
   const commentData = {

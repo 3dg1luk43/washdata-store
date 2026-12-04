@@ -29,6 +29,7 @@ Firebase Firestore, with no ads, no tracking, and no paid tier.
 - **Fewer repeat reads while browsing**: sign-in reads your profile once, and whether you confirmed or rated an item is remembered for the session.
 - **Programs with recordings are listed first** on an appliance page, then by name.
 - **Duplicate entries are merged, not deleted**: their cycles, ratings, confirmations and favorites move to the surviving entry.
+- **Names and descriptions are in English**: a new brand, appliance or program needs an English name (letters A-Z, digits, ordinary punctuation and °), and so do a new program's description and comments, so everyone can find and read them. Accented letters, other scripts, emoji and symbols such as ™ are refused with a message; curly quotes, long dashes and the ellipsis are converted. Entries already in the store keep their names and still take recordings. The rules enforce the same.
 
 ### Fixed
 
@@ -39,6 +40,7 @@ Firebase Firestore, with no ads, no tracking, and no paid tier.
 - **Search box got stuck** on an old query after the Brands crumb, and retyping that query did nothing.
 - **Search could list programs of removed appliances**, which opened to "Device not found".
 - **The Contribute page said brands are reviewed by a moderator**; they auto-approve once enough of their appliances are.
+- **"40℃" and "40°C" were two programs**: the ℃ sign became a capital C in the id. Both now give the same id.
 
 ## 1.2.0 (2026-07-23)
 
